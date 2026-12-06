@@ -125,6 +125,7 @@ function save() {
   } catch (e) {
     toast('مش قادر أحفظ الداتا — المساحة على الجهاز مليانة؟');
   }
+  schedulePushSync();
 }
 
 function day(key) {
@@ -1193,6 +1194,7 @@ function init() {
   setInterval(tick, 20000);
   setInterval(checkReminders, 20000);
   setTimeout(checkReminders, 3000);
+  setTimeout(() => { pushSync(false); }, 6000);
   setInterval(() => {
     if (S.timer.running && currentView === 'home') renderTimer();
     const cd = $('#prayerCountdown');
@@ -1705,6 +1707,82 @@ function renderAlerts() {
   ).join('') : '<li class="empty">مفيش تنبيهات جاية.</li>';
 }
 
+/* =========================================================
+   Push خلفي — تنبيهات توصل والتطبيق مقفول
+   الاشتراك والتذكيرات بتتخزن في Cloudflare Worker (KV)،
+   وكرون هناك بيبعت الصلاة والتذكيرات في وقتها.
+   ========================================================= */
+const PUSH_WORKER = '';
+const PUSH_VAPID = 'BLxrPZXUCj1vKlX2EbHPVtOc3tTWmtX_JjbpKORUSQxmU9vhqdXVE0_jL050xf1dDvQh9z4dR828i_khGYI-HKQ';
+
+function pushReady() {
+  return !!PUSH_WORKER && ('serviceWorker' in navigator) && ('PushManager' in window) && canNotify();
+}
+function urlB64ToUint8(base64) {
+  const pad = '='.repeat((4 - (base64.length % 4)) % 4);
+  const s2 = (base64 + pad).replace(/-/g, '+').replace(/_/g, '/');
+  const raw = atob(s2);
+  const out = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+  return out;
+}
+async function pushSubscription(create) {
+  if (!pushReady()) return null;
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub && create) {
+      sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlB64ToUint8(PUSH_VAPID)
+      });
+    }
+    return sub;
+  } catch (e) {
+    return null;
+  }
+}
+function pushReminders() {
+  return upcomingAlerts()
+    .filter(a => a.type !== 'prayer' && a.at.getTime() > Date.now())
+    .slice(0, 40)
+    .map(a => ({
+      at: a.at.toISOString(),
+      title: a.label,
+      body: (a.type === 'task' ? 'تاسك' : 'موعد') + ' · ' + fmtTime(a.at),
+      tag: a.key + '-' + a.at.getTime()
+    }));
+}
+async function pushSync(create) {
+  const sub = await pushSubscription(create);
+  if (!sub) { S.settings.pushOn = false; return false; }
+  const c = prayerCity();
+  const tz = (Intl.DateTimeFormat().resolvedOptions().timeZone) || 'Africa/Cairo';
+  const payload = {
+    subscription: sub.toJSON ? sub.toJSON() : sub,
+    settings: { city: c.name, tz: tz, lat: c.lat, lon: c.lon, prayers: S.settings.prayerAlerts !== false },
+    reminders: pushReminders()
+  };
+  try {
+    const res = await fetch(PUSH_WORKER + '/sync', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json().catch(() => ({}));
+    S.settings.pushOn = !!(res.ok && data && data.ok);
+  } catch (e) {
+    S.settings.pushOn = false;
+  }
+  return S.settings.pushOn;
+}
+let pushSyncTimer = null;
+function schedulePushSync() {
+  if (!pushReady()) return;
+  clearTimeout(pushSyncTimer);
+  pushSyncTimer = setTimeout(() => { pushSync(false); }, 4000);
+}
+
 /* ---------- notifications ---------- */
 function appIconURL() {
   const link = document.querySelector('link[rel="apple-touch-icon"]');
@@ -1740,7 +1818,8 @@ async function enableNotifs() {
   renderPrayer();
   if (perm === 'granted') {
     showNotif('التنبيهات شغالة', 'هنبهك على الصلوات والتساكات والمواعيد.');
-    toast('تمام — التنبيهات اتفعّلت');
+    const pushed = await pushSync(true);
+    toast(pushed ? 'تمام — التنبيهات هتوصل حتى لو التطبيق مقفول' : 'تمام — التنبيهات اتفعّلت');
   } else {
     toast('من غير إذن التنبيهات مش هتشتغل');
   }
@@ -1772,4 +1851,4 @@ function checkReminders() {
     Object.keys(S.fired).forEach(k => { if (S.fired[k] < cutoff) delete S.fired[k]; });
     save();
   }
-   }
+                  }
