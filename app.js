@@ -1712,8 +1712,8 @@ function renderAlerts() {
    الاشتراك والتذكيرات بتتخزن في Cloudflare Worker (KV)،
    وكرون هناك بيبعت الصلاة والتذكيرات في وقتها.
    ========================================================= */
-const PUSH_WORKER = 'https://hyl-push.heshamyonis.workers.dev';
-const PUSH_VAPID = 'BLxrPZXUCj1vKlX2EbHPVtOc3tTWmtX_JjbpKORUSQxmU9vhqdXVE0_jL050xf1dDvQh9z4dR828i_khGYI-HKQ';
+const PUSH_WORKER = 'https://hesham-lifestyle-push.pages.dev';
+const PUSH_VAPID = 'BCEi3RfhOAppU5xpxT8dhj_FSfyL7-xdRki7377kElZ5PvsZHQnmNqbouq_JIsoCXmaHASzgY81a0Vv_YlvQb4o';
 
 function pushReady() {
   return !!PUSH_WORKER && ('serviceWorker' in navigator) && ('PushManager' in window) && canNotify();
@@ -1851,4 +1851,4 @@ function checkReminders() {
     Object.keys(S.fired).forEach(k => { if (S.fired[k] < cutoff) delete S.fired[k]; });
     save();
   }
-}
+   }
