@@ -304,6 +304,9 @@ function renderHome() {
   renderCalendar();
   renderStartDay(d);
   renderTimer();
+  renderVoiceNotes();
+  renderPrayer();
+  renderAlerts();
 }
 
 function renderSections() {
@@ -399,7 +402,7 @@ function renderTasks(d) {
   $('#taskList').innerHTML = d.tasks.map(t =>
     '<li class="task' + (t.done ? ' done' : '') + '" data-t="' + t.id + '">' +
     '<button class="check' + (t.done ? ' on' : '') + '">' + icon('i-check') + '</button>' +
-    '<span class="task-t">' + esc(t.title) + '</span>' +
+    '<span class="task-t">' + esc(t.title) + (t.remindAt ? ' <span class="muted small">· ' + fmtTime(new Date('2000-01-01T' + t.remindAt)) + '</span>' : '') + '</span>' +
     '<button class="del" data-del="' + t.id + '" aria-label="حذف">' + icon('i-trash') + '</button></li>'
   ).join('');
 }
@@ -703,6 +706,8 @@ function renderLog() {
       '<span class="tag" style="background:' + (s >= 60 ? '#EAF6F1' : '#F7F2E8') + ';color:' + (s >= 60 ? '#22795A' : '#8A7B5E') + '">' + ar(s) + '٪</span></li>';
   }).join('') || '<li class="empty">لسه مفيش أيام متسجلة.</li>';
 
+  renderVoiceAll();
+
   $('#logList').innerHTML = S.log.slice(0, 60).map(l =>
     '<li><time>' + new Intl.DateTimeFormat('ar-EG', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }).format(new Date(l.ts)) + '</time><span>' + esc(l.text) + '</span></li>'
   ).join('') || '<li class="empty">مفيش تعديلات لسه.</li>';
@@ -739,11 +744,11 @@ function toggleRoutine(id) {
   addLog((d.routine[id] ? 'خلصت ' : 'شلت ') + (ROUTINE.find(r => r.id === id) || {}).label);
   commit();
 }
-function addTask(title) {
+function addTask(title, remindAt) {
   title = String(title || '').trim();
   if (!title) return false;
   const d = day();
-  d.tasks.push({ id: uid(), title: title, done: false, ts: Date.now() });
+  d.tasks.push({ id: uid(), title: title, done: false, ts: Date.now(), remindAt: remindAt || null });
   addLog('تاسك جديد: ' + title);
   commit();
   return true;
@@ -789,7 +794,8 @@ function commit() { save(); renderView(currentView); }
 /* =========================================================
    EXPORT / IMPORT
    ========================================================= */
-function exportData() {
+function exportData() { return exportWithAudio(); }
+function exportDataLegacy() {
   const payload = JSON.stringify(S, null, 2);
   const blob = new Blob([payload], { type: 'application/json' });
   const a = document.createElement('a');
@@ -801,7 +807,8 @@ function exportData() {
   setTimeout(() => URL.revokeObjectURL(a.href), 3000);
   toast('تم تنزيل الباك أب');
 }
-function importData(file) {
+function importData(file) { return importWithAudio(file); }
+function importDataLegacy(file) {
   const fr = new FileReader();
   fr.onload = () => {
     try {
@@ -918,6 +925,10 @@ function bindEvents() {
     if (mdel) { S.money = S.money.filter(x => x.id !== mdel.dataset.mdel); addLog('حذفت حركة مالية'); commit(); return; }
     const evd = e.target.closest('[data-evd]');
     if (evd) { S.events = S.events.filter(x => x.id !== evd.dataset.evd); addLog('حذفت موعد'); commit(); return; }
+    const play = e.target.closest('[data-play]');
+    if (play) { playNote(play.dataset.play, play); return; }
+    const vdel = e.target.closest('[data-vdel]');
+    if (vdel) { delNote(vdel.dataset.vdel); return; }
     const calday = e.target.closest('.cal-grid .day[data-day]');
     if (calday) { dayModal(calday.dataset.day); return; }
     if (e.target.closest('#noticeClose')) { $('#notice').style.display = 'none'; return; }
@@ -939,7 +950,9 @@ function bindEvents() {
   // forms
   $('#addTaskForm').addEventListener('submit', e => {
     e.preventDefault();
-    if (addTask($('#taskInput').value)) $('#taskInput').value = '';
+    const tEl = $('#taskTime');
+    const at = tEl ? tEl.value : '';
+    if (addTask($('#taskInput').value, at)) { $('#taskInput').value = ''; if (tEl) tEl.value = ''; }
   });
   $('#pinForm').addEventListener('submit', e => {
     e.preventDefault();
@@ -1005,7 +1018,8 @@ function bindEvents() {
     const title = $('#eventTitle').value.trim();
     const date = $('#eventDate').value;
     if (!title || !date) return;
-    S.events.push({ id: uid(), title: title, date: date });
+    const timeEl = $('#eventTime');
+    S.events.push({ id: uid(), title: title, date: date, time: timeEl ? timeEl.value : '' });
     addLog('موعد: ' + title);
     e.target.reset();
     commit();
@@ -1060,8 +1074,9 @@ function bindEvents() {
 
   // quick actions
   $('#startDay').addEventListener('click', startDay);
-  $('#quickNote').addEventListener('click', quickNote);
-  $('#sdPlay').addEventListener('click', quickNote);
+  $('#quickRec').addEventListener('click', openRecorder);
+  $('#voiceRecBtn').addEventListener('click', openRecorder);
+  $('#sdPlay').addEventListener('click', openRecorder);
   $('#sdShare').addEventListener('click', quickNote);
   $('#newTaskTop').addEventListener('click', () => {
     showView('home');
@@ -1071,6 +1086,9 @@ function bindEvents() {
   });
 
   // export / import
+  const nb = $('#notifBtn'); if (nb) nb.addEventListener('click', enableNotifs);
+  const cs = $('#citySel'); if (cs) cs.addEventListener('change', () => { S.settings.city = cs.value; save(); renderPrayer(); renderAlerts(); addLog('غيّرت مدينة مواقيت الصلاة'); });
+  const pa = $('#prayerAlerts'); if (pa) pa.addEventListener('change', () => { S.settings.prayerAlerts = pa.checked; save(); renderAlerts(); });
   $('#exportBtn').addEventListener('click', exportData);
   $('#importBtn').addEventListener('click', () => $('#importFile').click());
   $('#importFile').addEventListener('change', e => {
@@ -1171,8 +1189,15 @@ function init() {
   $('#eventDate').value = todayKey();
   renderHeader();
   renderHome();
+  loadAudio();
   setInterval(tick, 20000);
-  setInterval(() => { if (S.timer.running && currentView === 'home') renderTimer(); }, 1000);
+  setInterval(checkReminders, 20000);
+  setTimeout(checkReminders, 3000);
+  setInterval(() => {
+    if (S.timer.running && currentView === 'home') renderTimer();
+    const cd = $('#prayerCountdown');
+    if (cd) { const nx = nextPrayer(); cd.textContent = 'باقي ' + countdownText(nx.at - new Date()); }
+  }, 1000);
 
   // PWA
   if ('serviceWorker' in navigator) {
@@ -1197,3 +1222,554 @@ function init() {
 }
 
 document.addEventListener('DOMContentLoaded', init);
+
+/* =========================================================
+   التسجيلات الصوتية — MediaRecorder + IndexedDB
+   ========================================================= */
+let AUDIO = [];          // metadata only
+let _db = null;
+const REC = { mr: null, stream: null, chunks: [], startedAt: 0, timer: null, active: false };
+let CURRENT_AUDIO = null;
+let CURRENT_BTN = null;
+
+function idb() {
+  if (_db) return Promise.resolve(_db);
+  return new Promise((res, rej) => {
+    if (!('indexedDB' in window)) { rej(new Error('no idb')); return; }
+    const req = indexedDB.open('hyl-audio', 1);
+    req.onupgradeneeded = () => {
+      const d = req.result;
+      if (!d.objectStoreNames.contains('notes')) d.createObjectStore('notes', { keyPath: 'id' });
+    };
+    req.onsuccess = () => { _db = req.result; res(_db); };
+    req.onerror = () => rej(req.error);
+  });
+}
+function idbPut(note) {
+  return idb().then(db => new Promise((res, rej) => {
+    const tx = db.transaction('notes', 'readwrite');
+    tx.objectStore('notes').put(note);
+    tx.oncomplete = res; tx.onerror = () => rej(tx.error);
+  }));
+}
+function idbGet(id) {
+  return idb().then(db => new Promise(res => {
+    const tx = db.transaction('notes', 'readonly');
+    const rq = tx.objectStore('notes').get(id);
+    rq.onsuccess = () => res(rq.result || null); rq.onerror = () => res(null);
+  }));
+}
+function idbAll() {
+  return idb().then(db => new Promise(res => {
+    const tx = db.transaction('notes', 'readonly');
+    const rq = tx.objectStore('notes').getAll();
+    rq.onsuccess = () => res(rq.result || []); rq.onerror = () => res([]);
+  })).catch(() => []);
+}
+function idbDel(id) {
+  return idb().then(db => new Promise((res, rej) => {
+    const tx = db.transaction('notes', 'readwrite');
+    tx.objectStore('notes').delete(id);
+    tx.oncomplete = res; tx.onerror = () => rej(tx.error);
+  }));
+}
+
+function loadAudio() {
+  return idbAll().then(all => {
+    AUDIO = all.map(n => ({ id: n.id, dayKey: n.dayKey, ts: n.ts, duration: n.duration, title: n.title, mime: n.mime, size: n.size }))
+      .sort((a, b) => b.ts - a.ts);
+    renderView(currentView);
+  }).catch(() => { AUDIO = []; });
+}
+
+function durLabel(s) {
+  s = Math.max(0, Math.round(s || 0));
+  const m = Math.floor(s / 60), r = s % 60;
+  return ard(String(m).padStart(2, '0')) + ':' + ard(String(r).padStart(2, '0'));
+}
+function bytesLabel(b) {
+  if (!b) return '';
+  return b > 1048576 ? ar((b / 1048576).toFixed(1)) + ' م.ب' : ar(Math.round(b / 1024)) + ' ك.ب';
+}
+
+/* ---------- recorder ---------- */
+function openRecorder() {
+  if (!navigator.mediaDevices || !window.MediaRecorder) {
+    openModal({
+      title: 'تسجيل صوتي',
+      body: '<p>المتصفح ده مش بيدعم التسجيل الصوتي. جرّب Chrome أو Safari على الموبايل.</p>',
+      okLabel: 'تمام', cancelLabel: 'اقفل', onOk: null
+    });
+    return;
+  }
+  openModal({
+    title: 'تسجيل صوتي',
+    body:
+      '<div class="recwrap">' +
+        '<button class="recbtn" id="recBtn" aria-label="ابدأ أو أوقف التسجيل"><i></i></button>' +
+        '<div class="rectime" id="recTime">00:00</div>' +
+        '<div class="recstatus" id="recStatus">دوس الدايرة الحمرا وابدأ التسجيل</div>' +
+        '<input class="input" id="recTitle" placeholder="عنوان التسجيل (اختياري)" autocomplete="off">' +
+      '</div>',
+    okLabel: 'خلاص',
+    cancelLabel: 'اقفل',
+    onOk: null
+  });
+  $('#recBtn').addEventListener('click', () => { REC.active ? stopRec(true) : startRec(); });
+  $('#modal').addEventListener('click', closeGuard, true);
+}
+
+function closeGuard(e) {
+  if (e.target && (e.target.id === 'modalClose' || e.target.id === 'modalCancel' || e.target.id === 'modal')) {
+    if (REC.active) stopRec(true);
+  }
+}
+
+async function startRec() {
+  const btn = $('#recBtn'), status = $('#recStatus');
+  status.classList.remove('err');
+  status.textContent = 'بستأذن المايك...';
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  } catch (err) {
+    const denied = err && (err.name === 'NotAllowedError' || err.name === 'SecurityError');
+    status.classList.add('err');
+    status.textContent = denied
+      ? 'المتصفح مش سامح بالميكروفون. افتح إعدادات الموقع (علامة القفل جنب العنوان) واسمح بالميكروفون، وبعدين جرّب تاني.'
+      : 'مش قادر أفتح الميكروفون على الجهاز ده. اتأكد إن مفيش تطبيق تاني شغال عليه.';
+    btn.disabled = true;
+    return;
+  }
+  const types = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'];
+  const mime = types.find(t => { try { return MediaRecorder.isTypeSupported(t); } catch (e) { return false; } });
+  try {
+    REC.mr = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+  } catch (e) {
+    REC.mr = new MediaRecorder(stream);
+  }
+  REC.stream = stream;
+  REC.chunks = [];
+  REC.mr.ondataavailable = e => { if (e.data && e.data.size) REC.chunks.push(e.data); };
+  REC.mr.start(500);
+  REC.startedAt = Date.now();
+  REC.active = true;
+  btn.classList.add('recording');
+  status.textContent = 'بسجّل... دوس توقف';
+  REC.timer = setInterval(() => {
+    const el = $('#recTime');
+    if (el) el.textContent = durLabel((Date.now() - REC.startedAt) / 1000);
+  }, 200);
+}
+
+function stopRec(shouldSave) {
+  if (!REC.mr) return;
+  const mr = REC.mr;
+  const duration = Math.round((Date.now() - REC.startedAt) / 1000);
+  const titleEl = $('#recTitle');
+  const title = titleEl ? titleEl.value.trim() : '';
+  REC.active = false;
+  clearInterval(REC.timer);
+  const btn = $('#recBtn');
+  if (btn) { btn.classList.remove('recording'); btn.disabled = true; }
+  const status = $('#recStatus');
+  if (status) { status.classList.remove('err'); status.textContent = 'بحفظ التسجيل...'; }
+
+  mr.onstop = async () => {
+    const blob = new Blob(REC.chunks, { type: mr.mimeType || 'audio/webm' });
+    if (REC.stream) REC.stream.getTracks().forEach(t => t.stop());
+    REC.mr = null; REC.stream = null; REC.chunks = [];
+    if (shouldSave && blob.size > 0) {
+      await saveNote(blob, duration, title);
+    } else {
+      toast('التسجيل اتلغى');
+    }
+    if (status) status.textContent = 'تم';
+    if (btn) btn.disabled = false;
+  };
+  try { mr.stop(); } catch (e) {}
+}
+
+async function saveNote(blob, duration, title) {
+  const note = {
+    id: uid(), dayKey: todayKey(), ts: Date.now(), duration: duration,
+    title: title || ('تسجيل ' + fmtTime(new Date())),
+    mime: blob.type || 'audio/webm', size: blob.size, blob: blob
+  };
+  try {
+    await idbPut(note);
+  } catch (e) {
+    toast('مش قادر أحفظ التسجيل على الجهاز');
+    return;
+  }
+  AUDIO.unshift({ id: note.id, dayKey: note.dayKey, ts: note.ts, duration: note.duration, title: note.title, mime: note.mime, size: note.size });
+  day().notes.push({ ts: note.ts, text: 'تسجيل صوتي: ' + note.title, audioId: note.id });
+  addLog('تسجيل صوتي: ' + note.title + ' (' + durLabel(duration) + ')');
+  save();
+  renderView(currentView);
+  toast('اتحفظ التسجيل — ' + durLabel(duration));
+}
+
+/* ---------- playback ---------- */
+async function playNote(id, btn) {
+  if (CURRENT_AUDIO) { CURRENT_AUDIO.pause(); CURRENT_AUDIO = null; }
+  if (CURRENT_BTN) { CURRENT_BTN.innerHTML = icon('i-play'); CURRENT_BTN.classList.remove('playing'); CURRENT_BTN = null; }
+  if (btn && btn.dataset.playingId === id) { btn.dataset.playingId = ''; return; }
+  const note = await idbGet(id);
+  if (!note || !note.blob) { toast('التسجيل مش موجود على الجهاز'); return; }
+  const url = URL.createObjectURL(note.blob);
+  const audio = new Audio(url);
+  CURRENT_AUDIO = audio;
+  CURRENT_BTN = btn || null;
+  if (btn) { btn.innerHTML = icon('i-pause'); btn.classList.add('playing'); btn.dataset.playingId = id; }
+  audio.onended = () => {
+    URL.revokeObjectURL(url);
+    if (CURRENT_BTN) { CURRENT_BTN.innerHTML = icon('i-play'); CURRENT_BTN.classList.remove('playing'); CURRENT_BTN.dataset.playingId = ''; }
+    CURRENT_AUDIO = null; CURRENT_BTN = null;
+  };
+  try { await audio.play(); } catch (e) { toast('مش قادر أشغّل التسجيل'); }
+}
+
+function delNote(id) {
+  const n = AUDIO.find(x => x.id === id);
+  openModal({
+    title: 'تحذف التسجيل؟',
+    body: '<p>' + esc(n ? n.title : '') + '</p><p class="muted small">مش هينفع نرجّعه بعد الحذف.</p>',
+    okLabel: 'احذف', cancelLabel: 'سيبها',
+    onOk: async () => {
+      try { await idbDel(id); } catch (e) {}
+      AUDIO = AUDIO.filter(x => x.id !== id);
+      addLog('حذفت تسجيل صوتي: ' + (n ? n.title : ''));
+      save();
+      renderView(currentView);
+      toast('اتحذف');
+    }
+  });
+}
+
+/* ---------- render ---------- */
+function voiceRow(n) {
+  return '<li class="voiceitem">' +
+    '<button class="playbtn" data-play="' + n.id + '" aria-label="تشغيل">' + icon('i-play') + '</button>' +
+    '<div class="vinfo"><div class="vtitle">' + esc(n.title) + '</div>' +
+    '<div class="vmeta">' + durLabel(n.duration) + ' · ' + fmtDate(n.dayKey, { day: 'numeric', month: 'long' }) + (n.size ? ' · ' + bytesLabel(n.size) : '') + '</div></div>' +
+    '<button class="del" data-vdel="' + n.id + '" aria-label="حذف">' + icon('i-trash') + '</button></li>';
+}
+function renderVoiceNotes() {
+  const host = $('#voiceList');
+  if (!host) return;
+  const today = AUDIO.filter(n => n.dayKey === todayKey());
+  $('#voiceHint').textContent = today.length
+    ? ar(today.length) + ' تسجيلات النهاردة · كلها محفوظة على الجهاز'
+    : 'مفيش تسجيلات لسه — دوس سجّل صوتك.';
+  host.innerHTML = today.map(voiceRow).join('');
+}
+function renderVoiceAll() {
+  const host = $('#voiceListAll');
+  if (!host) return;
+  host.innerHTML = AUDIO.length ? AUDIO.map(voiceRow).join('') : '<li class="empty">مفيش تسجيلات صوتية محفوظة.</li>';
+}
+
+/* ---------- export / import with audio ---------- */
+function blobToDataURL(blob) {
+  return new Promise((res, rej) => {
+    const fr = new FileReader();
+    fr.onload = () => res(String(fr.result));
+    fr.onerror = () => rej(fr.error);
+    fr.readAsDataURL(blob);
+  });
+}
+function dataURLToBlob(dataUrl) {
+  const parts = String(dataUrl).split(',');
+  const mime = (parts[0].match(/:(.*?);/) || [])[1] || 'audio/webm';
+  const bin = atob(parts[1] || '');
+  const arr = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+  return new Blob([arr], { type: mime });
+}
+async function exportWithAudio() {
+  const all = await idbAll();
+  const audioNotes = [];
+  for (const n of all) {
+    if (!n.blob) continue;
+    audioNotes.push({ id: n.id, dayKey: n.dayKey, ts: n.ts, duration: n.duration, title: n.title, mime: n.mime, size: n.size, data: await blobToDataURL(n.blob) });
+  }
+  const payload = JSON.stringify(Object.assign({}, S, { audioNotes: audioNotes }), null, 2);
+  const blob = new Blob([payload], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'hesham-yonis-lifestyle-' + todayKey() + '.json';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  toast('الباك أب اتنزّل — فيه ' + ar(audioNotes.length) + ' تسجيل صوتي');
+}
+async function importWithAudio(file) {
+  const text = await new Promise((res, rej) => {
+    const fr = new FileReader();
+    fr.onload = () => res(String(fr.result));
+    fr.onerror = () => rej(fr.error);
+    fr.readAsText(file);
+  });
+  let parsed;
+  try { parsed = JSON.parse(text); } catch (e) { toast('الملف مش JSON صالح'); return; }
+  if (!parsed || typeof parsed !== 'object' || !parsed.days) { toast('الملف مش باك أب صالح'); return; }
+  const audioNotes = parsed.audioNotes || [];
+  delete parsed.audioNotes;
+  S = Object.assign(blankState(), parsed);
+  S.settings = Object.assign(blankState().settings, parsed.settings || {});
+  S.ui = Object.assign(blankState().ui, parsed.ui || {});
+  S.timer = Object.assign(blankState().timer, parsed.timer || {});
+  save();
+  let restored = 0;
+  for (const n of audioNotes) {
+    try {
+      const blob = dataURLToBlob(n.data);
+      await idbPut({ id: n.id || uid(), dayKey: n.dayKey, ts: n.ts, duration: n.duration, title: n.title, mime: n.mime || blob.type, size: blob.size, blob: blob });
+      restored++;
+    } catch (e) {}
+  }
+  await loadAudio();
+  renderView(currentView);
+  toast('تم استرجاع الباك أب' + (restored ? ' — ' + ar(restored) + ' تسجيل صوتي' : ''));
+}
+
+/* =========================================================
+   مواقيت الصلاة — حساب محلي (بدون إنترنت)
+   طريقة الهيئة المصرية العامة للمساحة: الفجر ١٩.٥°، العشاء ١٧.٥°
+   ========================================================= */
+const PRAYER_CITIES = [
+  { id: 'giza',      name: 'الجيزة',      lat: 30.0131, lon: 31.2089 },
+  { id: 'cairo',     name: 'القاهرة',     lat: 30.0444, lon: 31.2357 },
+  { id: 'alex',      name: 'الإسكندرية',  lat: 31.2001, lon: 29.9187 },
+  { id: 'tanta',     name: 'طنطا',        lat: 30.7865, lon: 31.0004 },
+  { id: 'mansoura',  name: 'المنصورة',    lat: 31.0409, lon: 31.3785 },
+  { id: 'portsaid',  name: 'بورسعيد',     lat: 31.2653, lon: 32.3019 },
+  { id: 'asyut',     name: 'أسيوط',       lat: 27.1809, lon: 31.1837 },
+  { id: 'luxor',     name: 'الأقصر',      lat: 25.6872, lon: 32.6396 },
+  { id: 'aswan',     name: 'أسوان',       lat: 24.0889, lon: 32.8998 },
+  { id: 'hurghada',  name: 'الغردقة',     lat: 27.2579, lon: 33.8116 }
+];
+const PRAYER_NAMES = [
+  { key: 'fajr',    label: 'الفجر' },
+  { key: 'sunrise', label: 'الشروق' },
+  { key: 'dhuhr',   label: 'الظهر' },
+  { key: 'asr',     label: 'العصر' },
+  { key: 'maghrib', label: 'المغرب' },
+  { key: 'isha',    label: 'العشاء' }
+];
+
+const rad = d => d * Math.PI / 180;
+const deg = r => r * 180 / Math.PI;
+const fixAngle = a => ((a % 360) + 360) % 360;
+const fixHour = a => ((a % 24) + 24) % 24;
+const clampN = (v, a, b) => Math.min(b, Math.max(a, v));
+
+function julianDay(y, m, d) {
+  if (m <= 2) { y -= 1; m += 12; }
+  const A = Math.floor(y / 100), B = 2 - A + Math.floor(A / 4);
+  return Math.floor(365.25 * (y + 4716)) + Math.floor(30.6001 * (m + 1)) + d + B - 1524.5;
+}
+
+function prayerTimes(date, lat, lon) {
+  const y = date.getFullYear(), m = date.getMonth() + 1, d = date.getDate();
+  const tz = -date.getTimezoneOffset() / 60;
+  const jd = julianDay(y, m, d) - lon / (15 * 24);
+  const dd = jd - 2451545.0;
+  const g = fixAngle(357.529 + 0.98560028 * dd);
+  const q = fixAngle(280.459 + 0.98564736 * dd);
+  const L = fixAngle(q + 1.915 * Math.sin(rad(g)) + 0.020 * Math.sin(rad(2 * g)));
+  const e = 23.439 - 0.00000036 * dd;
+  const decl = deg(Math.asin(Math.sin(rad(e)) * Math.sin(rad(L))));
+  const RA = deg(Math.atan2(Math.cos(rad(e)) * Math.sin(rad(L)), Math.cos(rad(L)))) / 15;
+  const eqt = q / 15 - fixHour(RA);
+  const dhuhr = fixHour(12 + tz - lon / 15 - eqt);
+
+  const hourAngle = alt => {
+    const cosH = (-Math.sin(rad(alt)) - Math.sin(rad(lat)) * Math.sin(rad(decl))) /
+      (Math.cos(rad(lat)) * Math.cos(rad(decl)));
+    return deg(Math.acos(clampN(cosH, -1, 1))) / 15;
+  };
+  const asrAlt = deg(Math.atan(1 / (1 + Math.tan(rad(Math.abs(lat - decl))))));
+  const asrCos = (Math.sin(rad(asrAlt)) - Math.sin(rad(lat)) * Math.sin(rad(decl))) /
+    (Math.cos(rad(lat)) * Math.cos(rad(decl)));
+
+  const hours = {
+    fajr: dhuhr - hourAngle(19.5),
+    sunrise: dhuhr - hourAngle(0.833),
+    dhuhr: dhuhr,
+    asr: dhuhr + deg(Math.acos(clampN(asrCos, -1, 1))) / 15,
+    maghrib: dhuhr + hourAngle(0.833),
+    isha: dhuhr + hourAngle(17.5)
+  };
+  const out = {};
+  Object.keys(hours).forEach(k => {
+    const h = fixHour(hours[k]);
+    const dt = new Date(date.getFullYear(), date.getMonth(), date.getDate(), 0, 0, 0, 0);
+    dt.setSeconds(Math.round(h * 3600));
+    out[k] = dt;
+  });
+  return out;
+}
+
+function prayerCity() {
+  const id = S.settings.city || 'giza';
+  return PRAYER_CITIES.find(c => c.id === id) || PRAYER_CITIES[0];
+}
+function todayPrayers() {
+  const c = prayerCity();
+  return prayerTimes(new Date(), c.lat, c.lon);
+}
+function nextPrayer() {
+  const t = todayPrayers();
+  const now = new Date();
+  for (const p of PRAYER_NAMES) {
+    if (t[p.key] > now) return { key: p.key, label: p.label, at: t[p.key], today: true };
+  }
+  const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  const tt = prayerTimes(tomorrow, prayerCity().lat, prayerCity().lon);
+  return { key: 'fajr', label: 'الفجر', at: tt.fajr, today: false };
+}
+function countdownText(ms) {
+  if (ms < 0) ms = 0;
+  const total = Math.floor(ms / 1000);
+  const h = Math.floor(total / 3600), m = Math.floor((total % 3600) / 60), s = total % 60;
+  return (h ? ar(h) + ' س ' : '') + ar(m) + ' د ' + ar(s) + ' ث';
+}
+
+/* ---------- render ---------- */
+function renderPrayer() {
+  const host = $('#prayerStrip');
+  if (!host) return;
+  const t = todayPrayers();
+  const now = new Date();
+  const nx = nextPrayer();
+
+  $('#nextPrayer').textContent = nx.label + ' · ' + fmtTime(nx.at);
+  $('#prayerCountdown').textContent = 'باقي ' + countdownText(nx.at - now);
+
+  host.innerHTML = PRAYER_NAMES.map(p => {
+    const isNext = p.key === nx.key && nx.today;
+    const isPast = t[p.key] < now;
+    return '<div class="pchip-p' + (isNext ? ' is-next' : '') + (isPast && !isNext ? ' is-past' : '') + '">' +
+      '<b>' + p.label + '</b><span>' + fmtTime(t[p.key]) + '</span></div>';
+  }).join('');
+
+  const citySel = $('#citySel');
+  if (citySel && !citySel.options.length) {
+    citySel.innerHTML = PRAYER_CITIES.map(c => '<option value="' + c.id + '">' + c.name + '</option>').join('');
+  }
+  if (citySel) citySel.value = prayerCity().id;
+
+  const btn = $('#notifBtn');
+  if (btn) {
+    const perm = ('Notification' in window) ? Notification.permission : 'unsupported';
+    btn.textContent = perm === 'granted' ? 'التنبيهات مفعّلة' : (perm === 'denied' ? 'التنبيهات مقفولة من المتصفح' : 'فعّل التنبيهات');
+    btn.classList.toggle('ok', perm === 'granted');
+  }
+  const chk = $('#prayerAlerts');
+  if (chk) chk.checked = S.settings.prayerAlerts !== false;
+}
+
+function upcomingAlerts() {
+  const out = [];
+  const now = new Date();
+  const t = todayPrayers();
+  if (S.settings.prayerAlerts !== false) {
+    PRAYER_NAMES.filter(p => p.key !== 'sunrise').forEach(p => {
+      if (t[p.key] > now) out.push({ at: t[p.key], label: p.label, type: 'prayer', key: 'prayer-' + p.key });
+    });
+  }
+  const d = day();
+  d.tasks.filter(x => !x.done && x.remindAt).forEach(x => {
+    const at = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const hm = x.remindAt.split(':').map(Number);
+    at.setHours(hm[0], hm[1], 0, 0);
+    out.push({ at: at, label: x.title, type: 'task', key: 'task-' + x.id });
+  });
+  S.events.filter(ev => ev.time).forEach(ev => {
+    const at = new Date(ev.date + 'T00:00:00');
+    const hm = ev.time.split(':').map(Number);
+    at.setHours(hm[0], hm[1], 0, 0);
+    if (at > now) out.push({ at: at, label: ev.title, type: 'event', key: 'event-' + ev.id });
+  });
+  return out.sort((a, b) => a.at - b.at);
+}
+
+function renderAlerts() {
+  const host = $('#alertList');
+  if (!host) return;
+  const list = upcomingAlerts().slice(0, 6);
+  host.innerHTML = list.length ? list.map(a =>
+    '<li><span><span class="tag ' + a.type + '">' + (a.type === 'prayer' ? 'صلاة' : (a.type === 'task' ? 'تاسك' : 'موعد')) + '</span> ' + esc(a.label) + '</span>' +
+    '<span class="muted small">' + fmtTime(a.at) + '</span></li>'
+  ).join('') : '<li class="empty">مفيش تنبيهات جاية.</li>';
+}
+
+/* ---------- notifications ---------- */
+function appIconURL() {
+  const link = document.querySelector('link[rel="apple-touch-icon"]');
+  return link ? link.href : '';
+}
+function canNotify() {
+  return ('Notification' in window) && Notification.permission === 'granted';
+}
+function showNotif(title, body) {
+  if (!canNotify()) return false;
+  const opts = { body: body, dir: 'rtl', lang: 'ar', tag: title + '|' + body, icon: appIconURL(), badge: appIconURL() };
+  try {
+    if (navigator.serviceWorker && navigator.serviceWorker.ready) {
+      navigator.serviceWorker.ready.then(reg => {
+        if (reg && reg.showNotification) reg.showNotification(title, opts);
+        else new Notification(title, opts);
+      }).catch(() => { try { new Notification(title, opts); } catch (e) {} });
+    } else {
+      new Notification(title, opts);
+    }
+    return true;
+  } catch (e) { return false; }
+}
+async function enableNotifs() {
+  if (!('Notification' in window)) { toast('المتصفح ده مش بيدعم التنبيهات'); return; }
+  if (Notification.permission === 'denied') {
+    toast('التنبيهات مقفولة من إعدادات المتصفح — افتحها من هناك');
+    return;
+  }
+  const perm = await Notification.requestPermission();
+  S.settings.notif = perm === 'granted';
+  save();
+  renderPrayer();
+  if (perm === 'granted') {
+    showNotif('التنبيهات شغالة', 'هنبهك على الصلوات والتساكات والمواعيد.');
+    toast('تمام — التنبيهات اتفعّلت');
+  } else {
+    toast('من غير إذن التنبيهات مش هتشتغل');
+  }
+}
+
+function checkReminders() {
+  if (!canNotify() || S.settings.notif === false) return;
+  const now = Date.now();
+  if (!S.fired) S.fired = {};
+  const due = upcomingAlerts().filter(a => a.at.getTime() <= now && now - a.at.getTime() < 90000);
+  const t = todayPrayers();
+  if (S.settings.prayerAlerts !== false) {
+    PRAYER_NAMES.filter(p => p.key !== 'sunrise').forEach(p => {
+      const at = t[p.key].getTime();
+      if (at <= now && now - at < 90000) due.push({ at: t[p.key], label: p.label, type: 'prayer', key: 'prayer-' + p.key });
+    });
+  }
+  let fired = false;
+  due.forEach(a => {
+    const k = todayKey() + '|' + a.key;
+    if (S.fired[k]) return;
+    S.fired[k] = now;
+    fired = true;
+    showNotif(a.type === 'prayer' ? 'وقت صلاة ' + a.label : 'تذكير: ' + a.label,
+      a.type === 'prayer' ? 'حان وقت صلاة ' + a.label + ' — ' + fmtTime(a.at) : fmtTime(a.at));
+  });
+  if (fired) {
+    const cutoff = now - 3 * 86400000;
+    Object.keys(S.fired).forEach(k => { if (S.fired[k] < cutoff) delete S.fired[k]; });
+    save();
+  }
+   }
