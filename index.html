@@ -102,7 +102,7 @@
         <div class="quickhint" id="quickHint">لسه مفيش تساكات النهاردة</div>
         <div class="quickbtns">
           <button class="btn primary" id="startDay"><svg class="ico"><use href="#i-play"/></svg> ابدأ يومي</button>
-          <button class="btn ghost" id="quickNote"><svg class="ico"><use href="#i-mic"/></svg> ملاحظة سريعة</button>
+          <button class="btn ghost" id="quickRec"><svg class="ico"><use href="#i-mic"/></svg> تسجيل صوتي</button>
           <button class="btn ghost" id="newTaskTop"><svg class="ico"><use href="#i-plus"/></svg> تاسك جديد</button>
         </div>
       </div>
@@ -222,8 +222,44 @@
                 <form class="addtask" id="addTaskForm">
                   <button class="btn primary sm" type="submit">أضف</button>
                   <input class="input" id="taskInput" placeholder="تاسك جديد" autocomplete="off">
+                  <input class="input time" id="taskTime" type="time" title="وقت التنبيه (اختياري)" aria-label="وقت التنبيه">
                 </form>
               </div>
+            </div>
+          </section>
+
+          <section class="block">
+            <h2 class="bh"><i></i>التسجيلات الصوتية</h2>
+            <div class="card voice">
+              <div class="voice-head">
+                <div>
+                  <div class="score-label">تسجيلات النهاردة</div>
+                  <div class="muted small" id="voiceHint">مفيش تسجيلات لسه — دوس سجّل صوتك.</div>
+                </div>
+                <button class="btn primary" id="voiceRecBtn"><svg class="ico"><use href="#i-mic"/></svg> سجّل صوتك</button>
+              </div>
+              <ul class="voicelist" id="voiceList"></ul>
+            </div>
+          </section>
+
+          <section class="block">
+            <h2 class="bh"><i></i>التنبيهات</h2>
+            <div class="card alerts">
+              <div class="alerts-top">
+                <div>
+                  <div class="score-label">الصلاة القادمة</div>
+                  <div class="nextprayer" id="nextPrayer">—</div>
+                  <div class="muted small" id="prayerCountdown">—</div>
+                </div>
+                <div class="alerts-ctrls">
+                  <button class="btn primary sm" id="notifBtn">فعّل التنبيهات</button>
+                  <select class="input" id="citySel" aria-label="المدينة"></select>
+                  <label class="chk"><input type="checkbox" id="prayerAlerts" checked> تنبيه الصلوات</label>
+                </div>
+              </div>
+              <div class="prayer-strip" id="prayerStrip"></div>
+              <p class="muted small alerts-note">التنبيهات بتوصل والتطبيق مفتوح أو في الخلفية. لو التطبيق مقفول خالص، المتصفح مش بيسمح بالتنبيه من غير خدمة Push بسيرفر.</p>
+              <ul class="plainlist" id="alertList"></ul>
             </div>
           </section>
 
@@ -330,6 +366,7 @@
               <button class="btn primary sm" type="submit">أضف</button>
               <input class="input" id="eventTitle" placeholder="اسم الموعد" required>
               <input class="input date" id="eventDate" type="date" required>
+              <input class="input time" id="eventTime" type="time" title="وقت التنبيه (اختياري)" aria-label="وقت التنبيه">
             </form>
             <ul class="plainlist" id="eventList"></ul>
           </div>
@@ -429,6 +466,11 @@
         <p>سكور كل يوم وكل تعديل — ارجع لأي يوم وقارن.</p>
       </div>
       <div class="statrow" id="logStats"></div>
+      <div class="card">
+        <div class="mini-head"><svg class="ico"><use href="#i-mic"/></svg><span>التسجيلات الصوتية</span></div>
+        <p class="muted small">كل التسجيلات محفوظة على جهازك — دوس تشغيل تسمعها، والحذف بيمسحها خالص.</p>
+        <ul class="plainlist voicelist" id="voiceListAll"></ul>
+      </div>
       <div class="card">
         <div class="mini-head"><svg class="ico"><use href="#i-history"/></svg><span>سكور الأيام</span></div>
         <ul class="plainlist" id="scoreHistory"></ul>
