@@ -1,6 +1,6 @@
 /* Hesham Yonis Lifestyle — service worker
    بيخزن هيكل التطبيق عشان يفتح أوفلاين. */
-const CACHE = 'hyl-v1';
+const CACHE = 'hyl-v2';
 const SHELL = [
   './',
   'index.html',
