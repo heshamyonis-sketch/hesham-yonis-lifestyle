@@ -413,6 +413,62 @@ input,select{font-family:inherit;font-size:inherit;color:inherit}
   color:#A9A192;font-size:11.5px;margin-top:26px;text-align:center;
 }
 
+
+/* ---------- voice notes ---------- */
+.voice-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:10px}
+.voicelist{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}
+.voiceitem{display:flex;align-items:center;gap:10px;background:#FBF8F1;border:1px solid #F1E8D8;border-radius:14px;padding:9px 12px}
+.playbtn{
+  width:38px;height:38px;border-radius:50%;flex:none;display:grid;place-items:center;color:#fff;
+  background:linear-gradient(160deg,#7FB6E4,#4C8CC6);box-shadow:0 5px 12px rgba(76,140,198,.35);
+}
+.playbtn.playing{background:linear-gradient(160deg,#D8B96B,#C8A24C);box-shadow:0 5px 12px rgba(200,162,76,.35)}
+.playbtn .ico{width:15px;height:15px;fill:currentColor;stroke:none}
+.vinfo{flex:1;min-width:0}
+.vtitle{font-size:13.5px;font-weight:700;color:var(--navy);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vmeta{font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.recwrap{display:flex;flex-direction:column;align-items:center;gap:12px;padding:6px 0 2px}
+.recbtn{
+  width:82px;height:82px;border-radius:50%;display:grid;place-items:center;background:#FBEFEF;
+  border:2px solid #F0D3D3;transition:.15s;
+}
+.recbtn i{width:26px;height:26px;border-radius:50%;background:#C24A4A;display:block;transition:.2s}
+.recbtn.recording{background:#FDECEC;border-color:#E9AFAF;box-shadow:0 0 0 6px rgba(194,74,74,.10)}
+.recbtn.recording i{border-radius:6px;transform:scale(.85)}
+.recbtn:disabled{opacity:.55}
+.rectime{font-size:26px;font-weight:800;color:var(--navy);font-variant-numeric:tabular-nums}
+.recstatus{font-size:12.5px;color:var(--muted);text-align:center;line-height:1.6}
+.recstatus.err{color:var(--red);font-weight:700}
+
+
+/* ---------- alerts / prayer ---------- */
+.alerts-top{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:12px}
+.nextprayer{font-size:20px;font-weight:800;color:var(--navy);margin-top:2px}
+.alerts-ctrls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.alerts-ctrls .input{flex:none;width:auto;min-width:120px;padding:8px 10px}
+.btn.ok{background:linear-gradient(180deg,#7FC6BF,#1F8A80);box-shadow:0 6px 14px rgba(31,138,128,.28)}
+.chk{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:#4B5D75;font-weight:700;cursor:pointer}
+.chk input{width:16px;height:16px;accent-color:#1F8A80}
+.prayer-strip{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin-bottom:12px}
+.pchip-p{
+  background:#FBF8F1;border:1px solid #F1E8D8;border-radius:12px;padding:8px 6px;text-align:center;
+  display:flex;flex-direction:column;gap:2px;
+}
+.pchip-p b{font-size:12.5px;color:#3F5470}
+.pchip-p span{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.pchip-p.is-next{background:var(--gold-soft);border-color:#E7D3A4;box-shadow:0 4px 12px rgba(200,162,76,.18)}
+.pchip-p.is-next b,.pchip-p.is-next span{color:#8A6C21}
+.pchip-p.is-past{opacity:.55}
+.alerts-note{line-height:1.6;margin:0 0 6px}
+.input.time{flex:none;width:112px}
+.tag.prayer{background:#F6EEDB;color:#8A6C21}
+.tag.task{background:#EAF3FB;color:#3C5A78}
+.tag.event{background:#EFF0FA;color:#5B5F94}
+@media (max-width:760px){
+  .prayer-strip{grid-template-columns:repeat(3,1fr)}
+  .input.time{width:100%}
+}
+
 /* ---------- responsive ---------- */
 @media (max-width:1080px){
   .scoregrid{grid-template-columns:1fr 1fr}
