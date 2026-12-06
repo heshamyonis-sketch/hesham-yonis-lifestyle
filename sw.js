@@ -1,6 +1,6 @@
 /* Hesham Yonis Lifestyle — service worker
    بيخزن هيكل التطبيق عشان يفتح أوفلاين. */
-const CACHE = 'hyl-v3';
+const CACHE = 'hyl-v4';
 const SHELL = [
   './',
   'index.html',
@@ -40,16 +40,17 @@ self.addEventListener('fetch', event => {
     return;
   }
 
+  // نفس الأصل: نخدم من الكاش فورًا ونجدد في الخلفية عشان التحديثات توصل
   event.respondWith(
     caches.match(req).then(hit => {
-      if (hit) return hit;
-      return fetch(req).then(res => {
+      const net = fetch(req).then(res => {
         if (res && (res.ok || res.type === 'opaque')) {
           const copy = res.clone();
           caches.open(CACHE).then(c => c.put(req, copy)).catch(() => {});
         }
         return res;
       }).catch(() => hit);
+      return hit || net;
     })
   );
 });
