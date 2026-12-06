@@ -1,6 +1,6 @@
 /* Hesham Yonis Lifestyle — service worker
    بيخزن هيكل التطبيق عشان يفتح أوفلاين. */
-const CACHE = 'hyl-v2';
+const CACHE = 'hyl-v3';
 const SHELL = [
   './',
   'index.html',
@@ -52,4 +52,33 @@ self.addEventListener('fetch', event => {
       }).catch(() => hit);
     })
   );
+});
+
+/* ---------- Push خلفي (Cloudflare Worker) ---------- */
+self.addEventListener('push', event => {
+  let data = {};
+  try { data = event.data ? event.data.json() : {}; }
+  catch (e) { data = { body: event.data ? event.data.text() : '' }; }
+  const title = data.title || 'Hesham Yonis Lifestyle';
+  const opts = {
+    body: data.body || '',
+    dir: 'rtl',
+    lang: 'ar',
+    tag: data.tag || undefined,
+    renotify: !!data.tag,
+    icon: 'icon-192.png',
+    badge: 'icon-192.png',
+    data: { url: data.url || './' }
+  };
+  event.waitUntil(self.registration.showNotification(title, opts));
+});
+
+self.addEventListener('notificationclick', event => {
+  event.notification.close();
+  const url = (event.notification.data && event.notification.data.url) || './';
+  event.waitUntil((async () => {
+    const list = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const c of list) { if ('focus' in c) { await c.focus(); return; } }
+    if (self.clients.openWindow) await self.clients.openWindow(url);
+  })());
 });
